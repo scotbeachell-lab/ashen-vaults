@@ -1,6 +1,6 @@
 [fs-uae]
 amiga_model = A1200
 # `make run` adds hard_drive_0 (this folder's hd/) and kickstart_file
-hard_drive_0_label = DELVE
+hard_drive_0_label = Ashen Vaults
 window_width = 960
 window_height = 800

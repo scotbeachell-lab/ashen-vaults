@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Asset converter for DELVE (Amiga AGA).
+"""Asset converter for Ashen Vaults (Amiga AGA).
 
 Palette (256 entries, AGA 24-bit):
     0..127   base colours
@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, 'tools'))      # python3 -I leaves this out
-import scenery
+import scenery, title, walls
 A = lambda *p: os.path.join(ROOT, 'assets', *p)
 G = lambda *p: os.path.join(ROOT, 'gen', *p)
 os.makedirs(G(), exist_ok=True)      # gen/ is not in git
@@ -167,33 +167,24 @@ for t in WEAPONS:
     up = tiles[t]; r = rot_cw(up); d = rot_cw(r); l = rot_cw(d)
     weapon_dir[t] = [t, add(r), add(d), add(l)]
 
-# wall autotile pieces (derived from Tiny Dungeon's own cap tiles)
-extra['CAP_N'] = add(vflip(tiles[2]), True)
-extra['CAP_NW'] = add(vflip(tiles[16]), True)
-extra['CAP_NE'] = add(vflip(tiles[17]), True)
-extra['IN_SW'] = add(hflip(tiles[1]), True)
-extra['IN_NE'] = add(vflip(tiles[1]), True)
-extra['IN_NW'] = add(vflip(hflip(tiles[1])), True)
-# cap on both top and bottom (1-tall rock)
-ns = [list(r) for r in vflip(tiles[2])[:8]] + [list(r) for r in tiles[2][8:]]
-extra['CAP_NS'] = add(ns, True)
+# wall pieces that have no number of their own in Tiny Dungeon; painted below
+for n in ('CAP_N', 'CAP_NW', 'CAP_NE', 'IN_SW', 'IN_NE', 'IN_NW', 'CAP_NS'): extra[n] = add(None, True)
 
 def blank(): return [[None] * TS for _ in range(TS)]
 def U(n): return ui_index[n]
 
-# wall torch on brick: sconce + flame using the cycling FLAME colours
-torch = [list(r) for r in tiles[40]]
-for y in range(9, 13):
-    for x in (6, 7, 8, 9):
-        torch[y][x] = U('black') if y == 12 or x in (6, 9) else sprite_idx.get((90, 64, 50), U('grey'))
-for y in range(7, 10):
-    torch[y][7] = torch[y][8] = U('grey')
-flame = {(7, 1): 0, (8, 2): 0, (6, 3): 1, (7, 3): 0, (8, 3): 0, (9, 3): 1,
-         (6, 4): 1, (7, 4): 0, (8, 4): 1, (9, 4): 2, (6, 5): 2, (7, 5): 1, (8, 5): 1, (9, 5): 2,
-         (7, 6): 2, (8, 6): 2}
-for (x, y), k in flame.items():
-    torch[y][x] = FLAME[k]
-extra['TORCH'] = add(torch, True)
+extra['TORCH'] = add(None, True)
+# the walls are our own (tools/walls.py): the first style takes the place of Tiny Dungeon's
+# tiles, the others follow further down. This is the tile number of each piece of a set.
+hexrgb = lambda v: (v >> 16, (v >> 8) & 255, v & 255)
+wall_sets = [walls.build(s, lambda v: env_idx[hexrgb(v)], lambda v: sprite_idx[hexrgb(v)], FLAME, ui_index)
+             for s in range(walls.STYLES)]
+WALL_TILE = {'ROCK': 0, 'ROCK2': 12, 'ROCK3': 24, 'S': 2, 'SW': 16, 'SE': 17, 'E': 13, 'W': 15,
+             'IN_SE': 1, 'FACE': 40, 'FACE2': 57, 'FACE3': 59, 'GRATE': 28, 'BANNER': 29, 'STATUE': 7,
+             'ARCH_L': 10, 'ARCH_R': 11, 'DDOOR_L': 46, 'DDOOR_R': 47, 'DOOR': 45,
+             **{k: extra['CAP_' + k] for k in ('N', 'NW', 'NE', 'NS')},
+             **{k: extra[k] for k in ('IN_SW', 'IN_NE', 'IN_NW', 'TORCH')}}
+for name, p in zip(walls.SET, wall_sets[0]): tiles[WALL_TILE[name]] = p
 
 def disc(outer, inner, ro, ri, cx=7.5, cy=7.5):
     p = blank()
@@ -402,7 +393,16 @@ extra['BOLT2'] = add(disc('white', 'blue', 2.8, 1.2))
 # scenery comes last: it is only ever part of the background, so it needs no flash variants
 NFLASH = len(tiles)
 extra['SCENE'] = NFLASH
-for p in scenery.build(tiles, sprite_idx, env_idx, SCENE_IDX, FLAME, RED_RAMP[1]): add(p)
+scene = []                               # what hangs on a wall is painted on the theme's own masonry
+for s in range(walls.STYLES):
+    own = list(tiles)
+    own[40] = wall_sets[s][walls.SET.index('FACE')]
+    scene.append(scenery.build(own, sprite_idx, env_idx, SCENE_IDX, FLAME, RED_RAMP[1]))
+for b, s in enumerate(walls.STYLE):
+    for p in scene[s][b * scenery.SET:(b + 1) * scenery.SET]: add(p)
+extra['WALLS'] = len(tiles)              # the other styles
+for s in wall_sets[1:]:
+    for p in s: add(p, True)
 
 # what fights leave behind, in the order of the SPLAT_ kinds in src/game.h:
 # (body, highlight, rim) of each, then 2 small and 2 big marks for the floor
@@ -450,14 +450,21 @@ for body, light, rim in SPLATS:
                 if ch != '.': p[7 + y][6 + x] = {'L': light, 'B': body, 'R': rim}[ch]
         add(p)
 
+# embers that rise on the title screen
+extra['EMBER'] = len(tiles)
+for dots in (((7, 7, 1), (8, 7, 1), (7, 8, 2), (8, 8, 2)), ((7, 7, 1),)):
+    p = blank()
+    for x, y, c in dots: p[y][x] = FLAME[c]
+    add(p)
+
 NT = len(tiles)
 assert NT <= 1024, NT
 
 # ------------------------------------------------------------------ flash variants
 def white_var(c):
-    return FLASH_W if lum(pal[c]) > 0.35 else FLASH_W2
+    return FLASH_W if lum(pal[c & 63]) > 0.35 else FLASH_W2
 def red_var(c):
-    l = lum(pal[c])
+    l = lum(pal[c & 63])
     return RED_RAMP[min(3, int(l * 4.2))]
 
 def planar(pix, remap=None):
@@ -605,6 +612,11 @@ for n in SFX:
     data[0:2] = b'\0\0'
     sfx.append(data)
 
+# the title picture: 6 planes line by line, packed (the shadow plane stays empty)
+assert ENV_END - ENV_START == len(title.PAL)
+title_pic = title.pack(bytes(sum(((c >> p & 1) << (7 - i) for i, c in enumerate(row[x:x + 8])))
+                             for row in title.render(ENV_START, FLAME) for p in range(6) for x in range(0, title.W, 8)))
+
 # ------------------------------------------------------------------ emit
 def warr(name, words, chip=True, per=12):
     s = ('__chip ' if chip else '') + 'const UWORD %s[%d] = {\n' % (name, len(words))
@@ -623,8 +635,16 @@ with open(G('assets.c'), 'w') as f:
     for b in biome_pal:
         f.write('  {' + ','.join(hexc(c) for c in b) + '},\n')
     f.write('};\n')
+    f.write('const ULONG title_pal[ENV_COLS] = {%s};\n' % ','.join(hexc(c) for c in title.PAL))
+    f.write('const UBYTE title_pic[%d] = {\n' % len(title_pic))
+    for i in range(0, len(title_pic), 24):
+        f.write('  ' + ','.join(map(str, title_pic[i:i + 24])) + ',\n')
+    f.write('};\n')
     f.write('const char *const biome_name[NUM_BIOMES] = {%s};\n' % ','.join('"%s"' % b[0] for b in BIOMES))
     f.write('const UBYTE biome_flow[NUM_BIOMES] = {%s};\n' % ','.join(str(c) for _, c in scenery.SCENE))
+    f.write('const UBYTE wall_style[NUM_BIOMES] = {%s};\n' % ','.join(map(str, walls.STYLE)))
+    slot = {WALL_TILE[n]: i + 1 for i, n in enumerate(walls.SET)}
+    f.write('const UBYTE wall_slot[256] = {%s};\n' % ','.join(str(slot.get(t, 0)) for t in range(256)))
     f.write(warr('tile_gfx', gfx))
     f.write(warr('tile_gfx_white', gfxw))
     f.write(warr('tile_gfx_red', gfxr))
@@ -680,7 +700,11 @@ with open(G('assets.h'), 'w') as f:
         f.write('#define SH_%s %d\n' % (k, i))
     f.write('\n#define NUM_COLS 64\nextern const ULONG pal_rgb[NUM_COLS];\n')
     f.write('extern const ULONG biome_pal[NUM_BIOMES][ENV_COLS];\n')
+    f.write('extern const ULONG title_pal[ENV_COLS];\nextern const UBYTE title_pic[];         /* PackBits, 6 planes line by line */\n')
     f.write('extern const char *const biome_name[NUM_BIOMES];\n')
+    f.write('#define WALL_SET %d            /* wall tiles per style */\n' % len(walls.SET))
+    f.write('extern const UBYTE wall_style[NUM_BIOMES];      /* kind of masonry */\n')
+    f.write('extern const UBYTE wall_slot[256];              /* room tile -> place in a set + 1, 0 = no wall */\n')
     f.write('extern const UBYTE biome_flow[NUM_BIOMES];      /* scenery colours 1-3 are cycled */\n')
     f.write('extern __chip const UWORD tile_gfx[], tile_gfx_white[], tile_gfx_red[], tile_mask[], shadow_masks[];\n')
     f.write('extern const UBYTE font8[];\n')
@@ -696,4 +720,5 @@ with open(G('assets.h'), 'w') as f:
     f.write('extern const SongDef songs[NUM_SONGS];\nextern const BYTE *const waves[4];\n')
     f.write('extern const UWORD note_period[128];\nextern const UBYTE note_short[128];\n#endif\n')
 
+print('title picture: %d bytes' % len(title_pic))
 print('palette used: %d (env %d..%d), tiles: %d' % (ENV_END, ENV_START, ENV_END - 1, NT))

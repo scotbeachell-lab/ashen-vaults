@@ -1,5 +1,5 @@
 /*
- * DELVE - a real-time rogue-lite dungeon crawler for the Amiga 1200 (AGA).
+ * ASHEN VAULTS - a real-time rogue-lite dungeon crawler for the Amiga 1200 (AGA).
  * Graphics, sounds and font: Kenney (www.kenney.nl), CC0.
  */
 #include <proto/exec.h>
@@ -185,33 +185,31 @@ static void panel(WORD x, WORD y, WORD w, WORD h)
 enum { SCR_QUIT, SCR_START, SCR_TIMEOUT };
 #define TITLE_FRAMES  600          /* title and high scores take turns */
 #define SCORES_FRAMES 400
+#define EMBERS        12
 
 static WORD title_screen(void)
 {
-    static const UBYTE parade[] = { 96, 87, 98, 84, 100, 0, 124, 120, 108, 122, 121, 112, 110, 109, 111 };
+    static const UBYTE parade[] = { 96, 87, 98, 84, 100, 0, 0, 0, 124, 108, 122, 121, 110, 109, 111 };
+    static struct { WORD x, y, speed; } ember[EMBERS];
     WORD i;
     fade_out();
-    gfx_set_biome(0);
-    clear_all();
-    draw_frame();
-    panel(24, 34, 272, 200);
-    gfx_text2x_all(120, 40, "DELVE", COL_YELLOW);
-    text_center(60, "A ROGUE-LITE DUNGEON CRAWL", COL_WHITE);
-    text_center(94, "HEROES                 MONSTERS", COL_GREY);
-    text_center(116, "MOVE   ARROWS / WASD / JOYSTICK", COL_WHITE);
-    text_center(128, "ATTACK   SPACE / FIRE", COL_WHITE);
-    text_center(140, "POTION   Q / 2ND FIRE BUTTON", COL_WHITE);
-    text_center(152, "PAUSE P   MUSIC M   QUIT ESC", COL_WHITE);
-    text_center(172, "RESCUE UP TO 3 COMPANIONS", COL_GREEN);
-    text_center(182, "UPGRADE YOUR PARTY AT CAMP", COL_GREEN);
-    text_center(202, "PRESS FIRE TO DELVE", COL_YELLOW);
-    text_center(220, "ART AND SOUND: KENNEY.NL (CC0)", COL_GREY);
-    gfx_copy_area(frontbuf, bgbuf, 0, SCR_H);      /* panel becomes the background */
+    gfx_menu_mode(1);
+    gfx_title();
+    gfx_show_bg(0, SCR_H);
+    gfx_reset_dirty();
+    text_center(207, "PRESS FIRE TO DELVE", COL_FLAME0);
+    text_center(222, "ARROWS/WASD/JOYSTICK   SPACE ATTACK", COL_WHITE);
+    text_center(233, "Q POTION  P PAUSE  M MUSIC  ESC QUIT", COL_WHITE);
+    text_center(246, "ART AND SOUND: KENNEY.NL (CC0)", COL_GREY);
+    for (i = 0; i < EMBERS; i++) {                 /* eighths of a pixel */
+        ember[i].x = RND(304) * 8; ember[i].y = (20 + RND(160)) * 8; ember[i].speed = 3 + RND(6);
+    }
+    gfx_copy_area(frontbuf, bgbuf, 0, SCR_H);      /* with the text */
     music_play(SONG_TITLE, 0);
     gfx_reset_dirty();
     prev_in = input_read();
     for (i = 0;; i++) {
-        static Bob cast[sizeof(parade)], *castp[sizeof(parade)];
+        static Bob cast[sizeof(parade) + EMBERS], *castp[sizeof(parade) + EMBERS];
         UWORD p = read_pressed(0);
         WORD k, n = 0;
         for (k = 0; k < (WORD)sizeof(parade); k++) {       /* the cast marches in place */
@@ -223,8 +221,17 @@ static WORD title_screen(void)
             if (slot != 255 && seq == 0) ft = anim_tab[slot][k > 5][AN_WALK_A];
             else if (slot != 255 && seq == 2) ft = anim_tab[slot][k > 5][AN_WALK_B];
             else if (k > 5 && tile_flip[t]) ft = tile_flip[t];
-            cast[n].x = 40 + k * 16; cast[n].y = (seq & 1) ? 73 : 74;
+            cast[n].x = 40 + k * 16; cast[n].y = (seq & 1) ? 181 : 182;
             cast[n].tile = ft; cast[n].var = VAR_NORMAL; cast[n].shadow = 1;
+            castp[n] = &cast[n];
+            n++;
+        }
+        for (k = 0; k < EMBERS; k++) {
+            ember[k].y -= ember[k].speed;
+            ember[k].x += ((frame_count >> 4) + k) & 4 ? 2 : -2;
+            if (ember[k].y < 8 * 8) { ember[k].x = RND(304) * 8; ember[k].y = 184 * 8; ember[k].speed = 3 + RND(6); }
+            cast[n].x = ember[k].x >> 3; cast[n].y = ember[k].y >> 3;
+            cast[n].tile = T_EMBER + (ember[k].y < 90 * 8 || (k & 1)); cast[n].var = VAR_NORMAL; cast[n].shadow = 0;
             castp[n] = &cast[n];
             n++;
         }

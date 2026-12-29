@@ -1,4 +1,4 @@
-# DELVE — a real-time rogue-lite dungeon crawler for the Amiga 1200 (AGA)
+# Ashen Vaults — a real-time rogue-lite dungeon crawler for the Amiga 1200 (AGA)
 
 Art, sounds and font: [Kenney](https://kenney.nl) (CC0) — *Tiny Dungeon*, *RPG Audio*,
 *Impact Sounds*, *Interface Sounds*, *Music Jingles*, *Kenney Fonts*.
@@ -65,16 +65,19 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
 - AGA: 320×256 PAL, 8 bitplanes in rooms and 7 in menus (64 colours, each also in shadow
   and in the dark), 4× fetch mode (FMODE=3,
   DDFSTOP=$B8), 24-bit palette written by the copper.
-- Rooms are autotiled in Tiny Dungeon's 3/4 style: stone-capped rock masses, brick
-  faces with torches, banners and statue niches, arched doors, furniture.
+- Rooms are autotiled in Tiny Dungeon's 3/4 style: stone-rimmed rock masses, wall faces with
+  torches, banners, gargoyles and barred windows, arched doors, furniture.
+- The walls are painted by `tools/walls.py`, not taken from Tiny Dungeon. There are four kinds of
+  masonry (cut stone, slabs, rubble, brick), and `STYLE` says which theme has which. They also use
+  the shadow bank, which gives the stone eight shades instead of five.
 - Lighting through the palette: colours 64-127 are a darker copy of 0-63, so
   setting the top bitplane shades any pixel. Wall shadows are baked into rooms, and every
   character casts a real-time drop shadow with one cheap single-plane blit.
 - Torchlight: an eighth bitplane marks what no light reaches, and colours 128-255 are a
   dim, bluish copy of the rest. The plane has a buffer of its own, so sprites cost no more
   to draw and are lit or dark by themselves as they move. Wall torches, glowing lava, slime
-  and runes are worked out when you enter a room, in two versions that flicker; the light
-  around the hero takes one single-plane blit per frame, and none while standing still.
+  and runes are worked out when you enter a room, in two versions that flicker, and cost
+  nothing per frame.
 - Twelve themes, from sandstone halls to a golden temple, change every 2 floors by
   re-tinting only the wall/floor palette entries. They repeat from floor 25.
 - 21 room layouts (pillar halls, inner chambers, zigzags, graveyards, banquets...). Each
@@ -84,6 +87,9 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
   slabs, mushrooms and moss, puddles and anchors, rails and ore...). It is painted into the
   background when you enter a room, so it costs nothing per frame. Four palette entries
   change with the theme; water, slime, lava and runes move by cycling three of them.
+- The title picture (a vaulted hall and the logo) is painted by `tools/title.py`, packed to
+  about 29 KB. It swaps the 15 wall and floor colours for its own while it is on screen;
+  `python3 -I tools/title.py out.png` writes a preview.
 - Torch flames flicker by palette cycling; the HUD and menu panels use a per-scanline
   copper gradient; the playfield shakes on big hits (bitplane-pointer offset, with a
   copper reload so the HUD stays still).
@@ -112,7 +118,7 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
   ghosts (waver), slimes (squish) and spiders (skitter). Monsters rise out of the
   floor when they spawn and flatten before dissolving into smoke when killed. Melee
   swings sweep a 3-step arc using 8-direction weapon rotations, and magic projectiles
-  pulse. 680 tiles in total, 120 of them scenery.
+  pulse. 766 tiles in total, 120 of them scenery.
 
 ## Build
 
@@ -124,7 +130,7 @@ make            # -> hd/delve (the executable; hd/ is the emulated hard drive)
 make autoplay   # test build: a bot plays the game, with an FPS counter
 ```
 
-`tools/convert.py` (with the scenery in `tools/scenery.py`) turns `assets/` into `gen/assets.c` (palette, planar tiles + masks +
+`tools/convert.py` (with the scenery in `tools/scenery.py`, the title in `tools/title.py` and the walls in `tools/walls.py`) turns `assets/` into `gen/assets.c` (palette, planar tiles + masks +
 flash variants, font, samples). Balance tables are in `src/data.c`.
 
 To run on a real A1200 or another emulator, copy `hd/delve` over and run it from the
