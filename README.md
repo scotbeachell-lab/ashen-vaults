@@ -65,8 +65,11 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
 - AGA: 320×256 PAL, 8 bitplanes in rooms and 7 in menus (64 colours, each also in shadow
   and in the dark), 4× fetch mode (FMODE=3,
   DDFSTOP=$B8), 24-bit palette written by the copper.
-- Rooms are autotiled in Tiny Dungeon's 3/4 style: stone-capped rock masses, brick
-  faces with torches, banners and statue niches, arched doors, furniture.
+- Rooms are autotiled in Tiny Dungeon's 3/4 style: stone-rimmed rock masses, wall faces with
+  torches, banners, gargoyles and barred windows, arched doors, furniture.
+- The walls are painted by `tools/walls.py`, not taken from Tiny Dungeon. There are four kinds of
+  masonry (cut stone, slabs, rubble, brick), and `STYLE` says which theme has which. They also use
+  the shadow bank, which gives the stone eight shades instead of five.
 - Lighting through the palette: colours 64-127 are a darker copy of 0-63, so
   setting the top bitplane shades any pixel. Wall shadows are baked into rooms, and every
   character casts a real-time drop shadow with one cheap single-plane blit.
@@ -115,7 +118,7 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
   ghosts (waver), slimes (squish) and spiders (skitter). Monsters rise out of the
   floor when they spawn and flatten before dissolving into smoke when killed. Melee
   swings sweep a 3-step arc using 8-direction weapon rotations, and magic projectiles
-  pulse. 682 tiles in total, 120 of them scenery.
+  pulse. 766 tiles in total, 120 of them scenery.
 
 ## Build
 
@@ -127,7 +130,7 @@ make            # -> hd/delve (the executable; hd/ is the emulated hard drive)
 make autoplay   # test build: a bot plays the game, with an FPS counter
 ```
 
-`tools/convert.py` (with the scenery in `tools/scenery.py` and the title in `tools/title.py`) turns `assets/` into `gen/assets.c` (palette, planar tiles + masks +
+`tools/convert.py` (with the scenery in `tools/scenery.py`, the title in `tools/title.py` and the walls in `tools/walls.py`) turns `assets/` into `gen/assets.c` (palette, planar tiles + masks +
 flash variants, font, samples). Balance tables are in `src/data.c`.
 
 To run on a real A1200 or another emulator, copy `hd/delve` over and run it from the

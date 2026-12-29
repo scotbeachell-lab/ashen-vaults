@@ -88,7 +88,11 @@ static const UWORD shade_mask[4] = { 0, SH_TOP, SH_LEFT, SH_TL };
 /* room tile code -> picture */
 static UWORD art(UBYTE t)
 {
-    return t < SC_WALL ? t : (UWORD)(T_SCENE + BIOME_OF(hero.depth) * SCENE_SET + (t - SC_WALL));
+    WORD b = BIOME_OF(hero.depth);
+    if (t >= SC_WALL) return (UWORD)(T_SCENE + b * SCENE_SET + (t - SC_WALL));
+    if (wall_style[b] && wall_slot[t])       /* style 0 is at the tile's own number */
+        return (UWORD)(T_WALLS + (wall_style[b] - 1) * WALL_SET + wall_slot[t] - 1);
+    return t;
 }
 
 /* draw one cell (all layers) into the background buffer */
@@ -472,6 +476,10 @@ static void finish_room(Room *r)
                 UBYTE t = (UBYTE)(SC_WALL + RND(2));
                 if (r->floor[y][x - 1] != t) r->floor[y][x] = t;
             }
+    /* some of the plain wall is worn */
+    for (y = 1; y < ROOM_H - 1; y++)
+        for (x = 1; x < ROOM_W - 1; x++)
+            if (r->floor[y][x] == TL_FACE && RND(4) == 0) r->floor[y][x] = RND(2) ? TL_WALL2 : TL_WALL3;
     /* keep door approaches clear of furniture */
     for (d = 0; d < 4; d++)
         if (r->doors & (1 << d))
