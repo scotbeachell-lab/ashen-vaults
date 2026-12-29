@@ -1,4 +1,4 @@
-/* Direct hardware access for DELVE (AGA, bare metal after system takeover) */
+/* Direct hardware access for Ashen Vaults (AGA, bare metal after system takeover) */
 #ifndef HW_H
 #define HW_H
 #include <exec/types.h>

@@ -1,4 +1,4 @@
-"""Scenery for DELVE: every theme has its own set of 10 tiles, drawn here.
+"""Scenery for Ashen Vaults: every theme has its own set of 10 tiles, drawn here.
 
 Order in a set (the same as SC_* in src/game.h):
     0,1  wall faces (opaque, on brick)

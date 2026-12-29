@@ -1,4 +1,4 @@
-# DELVE — a real-time rogue-lite dungeon crawler for the Amiga 1200 (AGA)
+# Ashen Vaults — a real-time rogue-lite dungeon crawler for the Amiga 1200 (AGA)
 
 Art, sounds and font: [Kenney](https://kenney.nl) (CC0) — *Tiny Dungeon*, *RPG Audio*,
 *Impact Sounds*, *Interface Sounds*, *Music Jingles*, *Kenney Fonts*.
@@ -84,6 +84,9 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
   slabs, mushrooms and moss, puddles and anchors, rails and ore...). It is painted into the
   background when you enter a room, so it costs nothing per frame. Four palette entries
   change with the theme; water, slime, lava and runes move by cycling three of them.
+- The title picture (a vaulted hall and the logo) is painted by `tools/title.py`, packed to
+  about 29 KB. It swaps the 15 wall and floor colours for its own while it is on screen;
+  `python3 -I tools/title.py out.png` writes a preview.
 - Torch flames flicker by palette cycling; the HUD and menu panels use a per-scanline
   copper gradient; the playfield shakes on big hits (bitplane-pointer offset, with a
   copper reload so the HUD stays still).
@@ -112,7 +115,7 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
   ghosts (waver), slimes (squish) and spiders (skitter). Monsters rise out of the
   floor when they spawn and flatten before dissolving into smoke when killed. Melee
   swings sweep a 3-step arc using 8-direction weapon rotations, and magic projectiles
-  pulse. 680 tiles in total, 120 of them scenery.
+  pulse. 682 tiles in total, 120 of them scenery.
 
 ## Build
 
@@ -124,7 +127,7 @@ make            # -> hd/delve (the executable; hd/ is the emulated hard drive)
 make autoplay   # test build: a bot plays the game, with an FPS counter
 ```
 
-`tools/convert.py` (with the scenery in `tools/scenery.py`) turns `assets/` into `gen/assets.c` (palette, planar tiles + masks +
+`tools/convert.py` (with the scenery in `tools/scenery.py` and the title in `tools/title.py`) turns `assets/` into `gen/assets.c` (palette, planar tiles + masks +
 flash variants, font, samples). Balance tables are in `src/data.c`.
 
 To run on a real A1200 or another emulator, copy `hd/delve` over and run it from the

@@ -92,16 +92,21 @@ static ULONG shade(ULONG rgb)
     return ((ULONG)r << 16) | ((ULONG)g << 8) | b;
 }
 
-/* a colour by torchlight, which warms the walls and the floor */
+/* a colour by torchlight, which warms the walls and the floor. Bright themes are toned down,
+ * or the light is a glaring patch that characters get lost in; dim ones stay as they are. */
+#define LIT_KNEE 132
 static ULONG lit(UWORD i)
 {
     ULONG rgb = cur_pal[i];
-    UWORD r, g, b;
+    UWORD r, g, b, m;
     if (!lights_on || i < ENV_START) return rgb;
     r = (UWORD)((rgb >> 16) & 0xff); g = (UWORD)((rgb >> 8) & 0xff); b = (UWORD)(rgb & 0xff);
+    m = MAX(r, MAX(g, b));
+    if (m > LIT_KNEE) {
+        UWORD to = LIT_KNEE + ((m - LIT_KNEE) * 7 >> 4);
+        r = r * to / m; g = g * to / m; b = b * to / m;
+    }
     r += r >> 4; g += g >> 6; b -= b >> 4;
-    if (r > 255) r = 255;
-    if (g > 255) g = 255;
     return ((ULONG)r << 16) | ((ULONG)g << 8) | b;
 }
 
@@ -395,14 +400,43 @@ void gfx_menu_mode(BOOL on)
     mix_palette();                   /* the next gfx_fade() writes them */
 }
 
-void gfx_set_biome(WORD b)
+static void set_env(const ULONG *rgb, UBYTE cycle)
 {
     WORD i;
     flow = 0;                        /* keep the interrupt away while they change */
-    for (i = 0; i < ENV_COLS; i++) cur_pal[ENV_START + i] = biome_pal[b][i];
-    flow = biome_flow[b];
+    for (i = 0; i < ENV_COLS; i++) cur_pal[ENV_START + i] = rgb[i];
+    flow = cycle;
     mix_palette();
     write_palette();
+}
+
+void gfx_set_biome(WORD b)
+{
+    set_env(biome_pal[b], biome_flow[b]);
+}
+
+/* the title picture has the screen to itself, so it takes over the wall and floor colours */
+void gfx_title(void)
+{
+    const UBYTE *s = title_pic;
+    UBYTE *d = bgbuf;
+    WORD y, i;
+    set_env(title_pal, 0);
+    wait_blit();
+    for (y = 0; y < SCR_H; y++) {
+        static UBYTE line[ROWB * 6 + 128];
+        static WORD have;            /* a run may go on into the next line */
+        if (y == 0) have = 0;
+        while (have < ROWB * 6) {
+            WORD n = *s++;
+            if (n > 128) { UBYTE v = *s++; for (n = 257 - n; n; n--) line[have++] = v; }
+            else for (n++; n; n--) line[have++] = *s++;
+        }
+        for (i = 0; i < ROWB * 6; i++) *d++ = line[i];
+        for (i = 0; i < ROWB; i++) *d++ = 0;
+        have -= ROWB * 6;
+        for (i = 0; i < have; i++) line[i] = line[ROWB * 6 + i];
+    }
 }
 
 /* single-plane shadow: sets the top bitplane under a 16x16 1-plane mask (darkens) */

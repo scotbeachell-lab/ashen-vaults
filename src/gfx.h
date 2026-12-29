@@ -57,6 +57,7 @@ void gfx_fade(WORD level);           /* 0 = black .. 16 = full */
 void gfx_menu_mode(BOOL on);         /* on: panel gradient above the HUD (it costs time) and no
                                         torchlight. Only while the screen is black */
 void gfx_set_biome(WORD b);          /* re-tint walls/floors */
+void gfx_title(void);                /* the title picture into bgbuf, with its colours */
 void gfx_shake(WORD frames, WORD amp);
 void gfx_shadow(UBYTE *buf, WORD x, WORD y, UWORD sh);
 void gfx_reset_dirty(void);

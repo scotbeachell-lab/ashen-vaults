@@ -1,4 +1,4 @@
-# DELVE - Amiga AGA roguelike. Cross-compiled with amiga-gcc inside podman.
+# Ashen Vaults - Amiga AGA roguelike. Cross-compiled with amiga-gcc inside podman.
 IMAGE  = docker.io/stefanreinauer/amiga-gcc:latest
 RUN    = podman run --rm --network=none -v $(CURDIR):/work:Z -w /work $(IMAGE)
 # Kickstart 3.1 (A1200) ROM; override with: make run KICKSTART=/path/to/kick.rom
@@ -9,7 +9,7 @@ SRC    = $(wildcard src/*.c) gen/assets.c
 
 all: hd/delve
 
-gen/assets.c gen/assets.h: tools/convert.py tools/scenery.py assets/tiny_dungeon.png assets/font.ttf $(wildcard assets/sfx/*.raw)
+gen/assets.c gen/assets.h: tools/convert.py tools/scenery.py tools/title.py assets/tiny_dungeon.png assets/font.ttf $(wildcard assets/sfx/*.raw)
 	python3 -I tools/convert.py
 
 hd/delve: $(SRC) $(wildcard src/*.h) gen/assets.h

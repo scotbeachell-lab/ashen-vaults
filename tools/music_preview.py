@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render DELVE's songs to build/music_preview.wav using the same waveforms, note
+"""Render Ashen Vaults' songs to build/music_preview.wav using the same waveforms, note
 periods, tempos and envelopes as the Amiga player (approximate Paula emulation)."""
 import os, sys, io, contextlib, runpy, wave, struct
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

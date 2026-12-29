@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Asset converter for DELVE (Amiga AGA).
+"""Asset converter for Ashen Vaults (Amiga AGA).
 
 Palette (256 entries, AGA 24-bit):
     0..127   base colours
@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, 'tools'))      # python3 -I leaves this out
-import scenery
+import scenery, title
 A = lambda *p: os.path.join(ROOT, 'assets', *p)
 G = lambda *p: os.path.join(ROOT, 'gen', *p)
 os.makedirs(G(), exist_ok=True)      # gen/ is not in git
@@ -450,6 +450,13 @@ for body, light, rim in SPLATS:
                 if ch != '.': p[7 + y][6 + x] = {'L': light, 'B': body, 'R': rim}[ch]
         add(p)
 
+# embers that rise on the title screen
+extra['EMBER'] = len(tiles)
+for dots in (((7, 7, 1), (8, 7, 1), (7, 8, 2), (8, 8, 2)), ((7, 7, 1),)):
+    p = blank()
+    for x, y, c in dots: p[y][x] = FLAME[c]
+    add(p)
+
 NT = len(tiles)
 assert NT <= 1024, NT
 
@@ -605,6 +612,11 @@ for n in SFX:
     data[0:2] = b'\0\0'
     sfx.append(data)
 
+# the title picture: 6 planes line by line, packed (the shadow plane stays empty)
+assert ENV_END - ENV_START == len(title.PAL)
+title_pic = title.pack(bytes(sum(((c >> p & 1) << (7 - i) for i, c in enumerate(row[x:x + 8])))
+                             for row in title.render(ENV_START, FLAME) for p in range(6) for x in range(0, title.W, 8)))
+
 # ------------------------------------------------------------------ emit
 def warr(name, words, chip=True, per=12):
     s = ('__chip ' if chip else '') + 'const UWORD %s[%d] = {\n' % (name, len(words))
@@ -622,6 +634,11 @@ with open(G('assets.c'), 'w') as f:
     f.write('const ULONG biome_pal[NUM_BIOMES][ENV_COLS] = {\n')
     for b in biome_pal:
         f.write('  {' + ','.join(hexc(c) for c in b) + '},\n')
+    f.write('};\n')
+    f.write('const ULONG title_pal[ENV_COLS] = {%s};\n' % ','.join(hexc(c) for c in title.PAL))
+    f.write('const UBYTE title_pic[%d] = {\n' % len(title_pic))
+    for i in range(0, len(title_pic), 24):
+        f.write('  ' + ','.join(map(str, title_pic[i:i + 24])) + ',\n')
     f.write('};\n')
     f.write('const char *const biome_name[NUM_BIOMES] = {%s};\n' % ','.join('"%s"' % b[0] for b in BIOMES))
     f.write('const UBYTE biome_flow[NUM_BIOMES] = {%s};\n' % ','.join(str(c) for _, c in scenery.SCENE))
@@ -680,6 +697,7 @@ with open(G('assets.h'), 'w') as f:
         f.write('#define SH_%s %d\n' % (k, i))
     f.write('\n#define NUM_COLS 64\nextern const ULONG pal_rgb[NUM_COLS];\n')
     f.write('extern const ULONG biome_pal[NUM_BIOMES][ENV_COLS];\n')
+    f.write('extern const ULONG title_pal[ENV_COLS];\nextern const UBYTE title_pic[];         /* PackBits, 6 planes line by line */\n')
     f.write('extern const char *const biome_name[NUM_BIOMES];\n')
     f.write('extern const UBYTE biome_flow[NUM_BIOMES];      /* scenery colours 1-3 are cycled */\n')
     f.write('extern __chip const UWORD tile_gfx[], tile_gfx_white[], tile_gfx_red[], tile_mask[], shadow_masks[];\n')
@@ -696,4 +714,5 @@ with open(G('assets.h'), 'w') as f:
     f.write('extern const SongDef songs[NUM_SONGS];\nextern const BYTE *const waves[4];\n')
     f.write('extern const UWORD note_period[128];\nextern const UBYTE note_short[128];\n#endif\n')
 
+print('title picture: %d bytes' % len(title_pic))
 print('palette used: %d (env %d..%d), tiles: %d' % (ENV_END, ENV_START, ENV_END - 1, NT))
