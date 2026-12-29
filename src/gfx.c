@@ -44,8 +44,8 @@ static volatile WORD shake_t, shake_amp;
 #define SHAKE_MAX 8                          /* lines the playfield can move */
 #define LIGHT_LINES (SCR_H + SHAKE_MAX)      /* the last ones stay clear, for the HUD */
 /* moving lights: radius, lines, words including one for the shift; LIGHT_ order */
-static const struct { WORD r, h, w; } mlight[MOVING_LIGHTS] = { { 46, 108, 8 }, { 30, 62, 5 }, { 20, 42, 4 } };
-#define MLIGHT_WORDS (16 * (108 * 8 + 62 * 5 + 42 * 4))
+static const struct { WORD r, h, w; } mlight[MOVING_LIGHTS] = { { 30, 62, 5 }, { 20, 42, 4 } };
+#define MLIGHT_WORDS (16 * (62 * 5 + 42 * 4))
 
 static ULONG cur_pal[NUM_COLS];
 static volatile UBYTE flow;             /* cycle the scenery colours of this theme  */
@@ -118,7 +118,7 @@ static ULONG dark(UWORD i)
     UWORD r, g, b;
     if ((i >= COL_FLAME0 && i < COL_FLAME0 + 3) || (flow && i > COL_SCENE0)) return rgb;
     r = (UWORD)((rgb >> 16) & 0xff); g = (UWORD)((rgb >> 8) & 0xff); b = (UWORD)(rgb & 0xff);
-    if (i < ENV_START) { r = r * 11 >> 4; g = g * 11 >> 4; b = b * 13 >> 4; }
+    if (i < ENV_START) { r = r * 13 >> 4; g = g * 13 >> 4; b = b * 14 >> 4; }
     else { r = r * 9 >> 4; g = g * 9 >> 4; b = (b * 10 >> 4) + 3; }
     return ((ULONG)r << 16) | ((ULONG)g << 8) | b;
 }
@@ -678,7 +678,7 @@ void bobs_draw(Bob **v, WORD n)
  * moves through the light is lit or dark by itself. The even bitplanes share a modulo, so
  * its lines are as far apart as those of a screen, and seven pictures fit side by side.
  * Six are used: one per screen, for each of the two states the torches flicker between.
- * Only the hero's light and a few small ones move, with one-plane blits. */
+ * Only magic brings lights that move, with one-plane blits. */
 static UBYTE *room_light[2];                  /* the torches alone, set = dark, ROWB per line */
 static UWORD *mlight_mask[MOVING_LIGHTS];     /* 16 of each, already shifted, set = lit */
 static Light light_was[SCREENS * 2][MAX_LIGHTS];             /* what is in each picture ... */
@@ -706,7 +706,7 @@ static void make_light(UWORD *m, WORD words, WORD r, WORD mx, WORD mid, WORD row
 
 static void init_lights(UBYTE *p)
 {
-    static UWORD m[108 * 7];
+    static UWORD m[62 * 4];
     UWORD *d;
     WORD s, y, i, k;
     lightbuf = frontlight = backlight = p;
@@ -718,7 +718,7 @@ static void init_lights(UBYTE *p)
         make_light(light_mask[i >> 1][i & 1], LMASK_WORDS, light_r[i >> 1][i & 1], 56, LMASK_R, LMASK_R * 2);
     for (k = 0; k < MOVING_LIGHTS; k++) {
         WORD w = mlight[k].w - 1, h = mlight[k].h;
-        for (i = 0; i < 108 * 7; i++) m[i] = 0;
+        for (i = 0; i < 62 * 4; i++) m[i] = 0;
         make_light(m, w, mlight[k].r, w * 8, h / 2, h);
         mlight_mask[k] = d;
         for (s = 0; s < 16; s++)
@@ -792,7 +792,7 @@ void gfx_lights_done(void)
     }
 }
 
-/* the hero's light replaces what was in its window, the others are added to the picture */
+/* added to the picture */
 static void light_blit(const Light *l, WORD slot)
 {
     WORD k = l->kind, w = mlight[k].w, h = mlight[k].h, x = l->x - (w - 1) * 8;
@@ -810,15 +810,9 @@ static void light_blit(const Light *l, WORD slot)
     REG16(BLTAFWM) = 0xffff;
     REG16(BLTALWM) = 0xffff;
     REG16(BLTAMOD) = (w - (w1 - w0)) * 2;
-    if (k == LIGHT_HERO) {
-        REG16(BLTCON0) = 0x0d0c;              /* A,B,D : D = B & ~A */
-        REG16(BLTBMOD) = ROWB - (w1 - w0) * 2;
-        REG32(BLTBPT) = (ULONG)(room_light[slot & 1] + y0 * ROWB + w0 * 2);
-    } else {
-        REG16(BLTCON0) = 0x0b0a;              /* A,C,D : D = C & ~A */
-        REG16(BLTCMOD) = LINEB - (w1 - w0) * 2;
-        REG32(BLTCPT) = d;
-    }
+    REG16(BLTCON0) = 0x0b0a;                  /* A,C,D : D = C & ~A */
+    REG16(BLTCMOD) = LINEB - (w1 - w0) * 2;
+    REG32(BLTCPT) = d;
     REG16(BLTDMOD) = LINEB - (w1 - w0) * 2;
     REG32(BLTAPT) = (ULONG)m;
     REG32(BLTDPT) = d;
@@ -832,13 +826,9 @@ void gfx_light(const Light *l, WORD n)
     WORD were = lights_were[slot];
     Light *old = light_was[slot];
     backlight = SLOT(slot);
-    if (were != 1 || n != 1 || old->x != l->x || old->y != l->y) {
+    if (were || n) {
         for (i = 0; i < were; i++) {
             WORD r = mlight[old[i].kind].r;
-            if (i == 0) {     /* drawing the hero's light wipes the old one, unless they have gone far */
-                WORD w0 = (l->x - 56) >> 4, dy = old->y - l->y;
-                if (old->x - r >= w0 * 16 && old->x + r <= (w0 + 8) * 16 && dy >= r - 54 && dy <= 54 - r) continue;
-            }
             light_restore(slot, (old[i].x - r) >> 4, ((old[i].x + r) >> 4) + 1, old[i].y - r, old[i].y + r);
         }
         for (i = 0; i < n; i++) { light_blit(&l[i], slot); old[i] = l[i]; }

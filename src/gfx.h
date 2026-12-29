@@ -67,10 +67,10 @@ enum { LIGHT_TORCH, LIGHT_GLOW };
 void gfx_lights_clear(void);                    /* new room, all dark ... */
 void gfx_lights_add(WORD x, WORD y, WORD kind); /* ... with these lights (x multiple of 8) */
 void gfx_lights_done(void);
-/* moving lights in backbuf, every frame; the hero's comes first */
-enum { LIGHT_HERO, LIGHT_FLASH, LIGHT_MAGIC, MOVING_LIGHTS };
+/* moving lights in backbuf, every frame */
+enum { LIGHT_FLASH, LIGHT_MAGIC, MOVING_LIGHTS };
 typedef struct { WORD x, y, kind; } Light;
-#define MAX_LIGHTS 3
+#define MAX_LIGHTS 2
 void gfx_light(const Light *l, WORD n);
 
 /* text helpers */

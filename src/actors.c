@@ -1038,12 +1038,11 @@ static UWORD actor_frame(Actor *a, WORD i, UBYTE base, WORD *bob)
     return anim_tab[slot][left][f];
 }
 
-/* the hero's light, then flashes and flying magic outside of it, as many as there is time for */
+/* flashes and flying magic, as many as there is time for */
 static void lights_draw(void)
 {
     static Light l[MAX_LIGHTS];
-    WORD i, n = 1, max = BUSY ? 2 : MAX_LIGHTS, hx = PX(&actors[0]) + 8, hy = PY(&actors[0]) + 8;
-    l[0].x = hx; l[0].y = hy; l[0].kind = LIGHT_HERO;
+    WORD i, n = 0, max = BUSY ? 1 : MAX_LIGHTS;
     for (i = 0; i < 2; i++)
         if (flash[i].life && n < max) {
             l[n].x = flash[i].x; l[n].y = flash[i].y;
@@ -1051,9 +1050,7 @@ static void lights_draw(void)
         }
     for (i = 0; i < MAX_PROJ && n < max; i++)
         if (projs[i].alive && IS_MAGIC(projs[i].tile)) {
-            WORD x = (projs[i].x >> 4) + 8, y = (projs[i].y >> 4) + 8;
-            if (approx_dist(x - hx, y - hy) < 16) continue;
-            l[n].x = x; l[n].y = y; l[n++].kind = LIGHT_MAGIC;
+            l[n].x = (projs[i].x >> 4) + 8; l[n].y = (projs[i].y >> 4) + 8; l[n++].kind = LIGHT_MAGIC;
         }
     gfx_light(l, n);
 }

@@ -73,8 +73,8 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
 - Torchlight: an eighth bitplane marks what no light reaches, and colours 128-255 are a
   dim, bluish copy of the rest. The plane has a buffer of its own, so sprites cost no more
   to draw and are lit or dark by themselves as they move. Wall torches, glowing lava, slime
-  and runes are worked out when you enter a room, in two versions that flicker; the light
-  around the hero takes one single-plane blit per frame, and none while standing still.
+  and runes are worked out when you enter a room, in two versions that flicker, and cost
+  nothing per frame.
 - Twelve themes, from sandstone halls to a golden temple, change every 2 floors by
   re-tinting only the wall/floor palette entries. They repeat from floor 25.
 - 21 room layouts (pillar halls, inner chambers, zigzags, graveyards, banquets...). Each
