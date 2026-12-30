@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, 'tools'))      # python3 -I leaves this out
-import scenery, title, walls
+import rooms, scenery, title, walls
 A = lambda *p: os.path.join(ROOT, 'assets', *p)
 G = lambda *p: os.path.join(ROOT, 'gen', *p)
 os.makedirs(G(), exist_ok=True)      # gen/ is not in git
@@ -403,6 +403,10 @@ for b, s in enumerate(walls.STYLE):
 extra['WALLS'] = len(tiles)              # the other styles
 for s in wall_sets[1:]:
     for p in s: add(p, True)
+
+# pits, spikes, kegs and shrines (tools/rooms.py)
+extra['ROOMS'] = len(tiles)
+for p in rooms.build(tiles, lambda v: env_idx[hexrgb(v)], lambda v: sprite_idx[hexrgb(v)], SCENE_IDX, RED_RAMP[1]): add(p)
 
 # what fights leave behind, in the order of the SPLAT_ kinds in src/game.h:
 # (body, highlight, rim) of each, then 2 small and 2 big marks for the floor

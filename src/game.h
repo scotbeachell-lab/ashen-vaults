@@ -48,6 +48,16 @@
 #define SC_FLOOR   250             /* 2 floor details                           */
 #define SC_BIG     252             /* 4 tiles that form a floor detail of 2x2   */
 
+/* things that make a room play differently (tools/rooms.py); the numbers don't overlap T_... */
+#define TL_PIT       210           /* + banks: 1 north, 2 west, 4 east, 8 south; a pool in wet themes */
+#define TL_BRIDGE_EW 226
+#define TL_BRIDGE_NS 227
+#define TL_SPIKES    228           /* + 0 in the floor, 1 just showing, 2 out */
+#define TL_KEG       231
+#define TL_FONT      232           /* + 1 when it is dry */
+#define TL_ALTAR     234           /* + 1 when it has been used */
+#define TL_ROOMS_END 236
+
 /* ---------------------------------------------------------------- items */
 enum { IK_NONE, IK_GOLD, IK_POTION, IK_VITALITY, IK_STRENGTH, IK_ELIXIR,
        IK_WEAPON, IK_SHIELD };
@@ -142,7 +152,7 @@ enum { RT_NORMAL, RT_START, RT_STAIRS, RT_TREASURE, RT_CAPTIVE };
 typedef struct {
     UBYTE exists, doors, type, cleared;
     UBYTE visited, captive, gx, gy;   /* captive = ally class + 1, 0 none */
-    UBYTE boss, nitems, dist, pad;
+    UBYTE boss, nitems, dist, shrine;  /* shrine = TL_FONT, TL_ALTAR or 0 */
     UBYTE floor[ROOM_H][ROOM_W];      /* opaque layer: floor, rock, wall faces, doors */
     UBYTE obj[ROOM_H][ROOM_W];        /* transparent layer: furniture, chests, stairs */
     UBYTE splat[ROOM_H][ROOM_W];      /* marks left by fights: 1 + number of the T_SPLAT tile */
@@ -157,6 +167,7 @@ extern WORD captive_x, captive_y;     /* pixel pos of captive in current room */
 
 /* ---------------------------------------------------------------- level.c */
 #define BIOME_OF(depth) ((((depth) - 1) / 2) % NUM_BIOMES)     /* a new theme every 2 floors */
+#define BIOME_MOSSY 2
 #define BIOME_FLOODED 3
 #define BIOME_MINES 4
 void floor_generate(WORD depth);
@@ -168,6 +179,7 @@ BOOL solid_px(WORD px, WORD py, BOOL ghost);
 /* collision map of the current room, 32 cells per row so a lookup needs no multiply */
 #define SOLID     1                /* blocks everyone                   */
 #define SOLID_GH  2                /* blocks ghosts too: the outer ring */
+#define SOLID_LOW 4                /* pits: block whoever walks, but not shots or what flies */
 extern UBYTE solid_map[16 * 32];
 #define SOLID_AT(px, py) solid_map[(((py) & 0x1f0) << 1) + ((px) >> 4)]
 void room_lock(BOOL lock);
@@ -182,6 +194,7 @@ void music_for_floor(void);
 void room_set_obj(WORD tx, WORD ty, UBYTE t);
 void room_splat(WORD px, WORD py, UBYTE kind, BOOL big);
 BOOL tile_breaks(UBYTE t);
+void room_floor(WORD tx, WORD ty, UBYTE t);   /* change a floor tile, quickly */
 
 /* ---------------------------------------------------------------- actors.c */
 void party_new_game(void);

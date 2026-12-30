@@ -42,6 +42,14 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
   damage over time, orange = less). Swapping leaves your old weapon in its place. While
   monsters are about, the button still drinks a potion. Treasure rooms hold a great chest.
   Barrels, stools and tables can be smashed, and sometimes hide a little gold.
+- **Rooms bite back**:
+  - Pits, water, slime and lava stop whoever walks, but not shots, bats or ghosts. Use the bridges.
+  - **Spikes** show their tips before they come out. They hurt monsters too, and rest once the
+    room is cleared, except around a great chest.
+  - **Powder kegs** (red) blow up shortly after a hit or a shot, and set off other kegs nearby.
+    The blast hurts you and the monsters, but not your companions.
+  - **Healing fonts** heal the whole party once: walk into one.
+  - **Blood altars** take a third of your HP for +1 ATK, once: strike one in a cleared room.
 - **Companions (up to 3)**: rescue them from captive rooms or hire them at camp.
   - **Bruni**, dwarf warrior: tough melee tank
   - **Lyra**, archer: arrows from range, keeps her distance
@@ -80,8 +88,12 @@ otherwise the game boots on FS-UAE's built-in AROS ROM.
   nothing per frame.
 - Twelve themes, from sandstone halls to a golden temple, change every 2 floors by
   re-tinting only the wall/floor palette entries. They repeat from floor 25.
-- 21 room layouts (pillar halls, inner chambers, zigzags, graveyards, banquets...). Each
-  theme has three of its own that turn up more often.
+- 30 room layouts (pillar halls, zigzags, graveyards, rivers, islands, spike halls...), also
+  mirrored, in rooms with cut corners, uneven walls or thick sides. Each theme has five
+  layouts of its own that turn up more often.
+- Pits, bridges, spikes, kegs and shrines are drawn in `tools/rooms.py`. Pits are a flag of
+  their own in the collision map, so shots and flying monsters cross them. At most two spike
+  tiles are redrawn per frame.
 - Every theme has its own scenery, drawn in `tools/scenery.py`: two wall ornaments, two props
   that block the way, and three floor details (cactus pots and mosaics, candles and grave
   slabs, mushrooms and moss, puddles and anchors, rails and ore...). It is painted into the
