@@ -115,11 +115,17 @@ static void proj_spawn(UBYTE team, UBYTE tile, WORD x, WORD y, WORD tx, WORD ty,
         }
 }
 
+/* bats and ghosts: over pits and spikes */
+static BOOL flies(const Actor *a)
+{
+    return a->team == TEAM_BAD && (mons[a->cls].beh == BEH_GHOST || mons[a->cls].beh == BEH_ERRATIC);
+}
+
 /* hitbox: 10x10 at (x+3, y+5) */
 static BOOL can_stand(Actor *a, WORD nx, WORD ny)
 {
     WORD px = (nx >> 4) + 3, py = (ny >> 4) + 5;
-    UBYTE mask = a->team == TEAM_BAD && mons[a->cls].beh == BEH_GHOST ? SOLID_GH : SOLID;
+    UBYTE mask = !flies(a) ? SOLID | SOLID_LOW : mons[a->cls].beh == BEH_GHOST ? SOLID_GH : SOLID;
     const UBYTE *m;
     WORD right, down;
     if (px < 0 || py < 0 || px + 9 >= ROOM_W * 16 || py + 9 >= ROOM_H * 16) return 0;
@@ -314,6 +320,27 @@ static WORD pick_monster_kind(void)
     return a;
 }
 
+/* ------------------------------------------------------------------ spikes and kegs */
+#define MAX_SPIKES 60
+#define MAX_FUSES  6
+static struct { UBYTE tx, ty, state, late; } spikes[MAX_SPIKES];
+static struct { UBYTE tx, ty, left; } fuses[MAX_FUSES];
+static WORD nspikes, spike_next, spike_time;
+
+static void hazards_enter(const Room *r)
+{
+    WORD x, y;
+    nspikes = spike_next = spike_time = 0;
+    for (x = 0; x < MAX_FUSES; x++) fuses[x].left = 0;
+    for (y = 2; y < ROOM_H - 1; y++)
+        for (x = 1; x < ROOM_W - 1; x++)
+            if ((UBYTE)(r->floor[y][x] - TL_SPIKES) < 3 && nspikes < MAX_SPIKES) {
+                spikes[nspikes].tx = (UBYTE)x; spikes[nspikes].ty = (UBYTE)y;
+                spikes[nspikes].state = (UBYTE)(r->floor[y][x] - TL_SPIKES);
+                spikes[nspikes++].late = x >= ROOM_W / 2 ? 80 : 0;     /* the two halves take turns */
+            }
+}
+
 /* called after the room tiles are drawn; fromdir = side the player entered from */
 void actors_enter_room(WORD fromdir)
 {
@@ -346,6 +373,7 @@ void actors_enter_room(WORD fromdir)
         a->stuck = 0;
     }
 
+    hazards_enter(r);
     r->visited = 1;
     if (r->captive) { captive_x = 152; captive_y = 96; }
 
@@ -473,16 +501,101 @@ static WORD nearest_enemy(Actor *a, WORD maxd)
     return best;
 }
 
+static void fuse_light(WORD tx, WORD ty, WORD frames)
+{
+    WORD i, slot = -1;
+    for (i = 0; i < MAX_FUSES; i++) {
+        if (!fuses[i].left) slot = i;
+        else if (fuses[i].tx == tx && fuses[i].ty == ty) return;
+    }
+    if (slot < 0) return;
+    fuses[slot].tx = (UBYTE)tx; fuses[slot].ty = (UBYTE)ty; fuses[slot].left = (UBYTE)frames;
+    sound_play(SFX_MAGIC, 4);
+}
+
 /* break what stands in this cell, if it can break */
 static BOOL smash(WORD tx, WORD ty)
 {
-    if (tx < 0 || ty < 0 || tx >= ROOM_W || ty >= ROOM_H || !tile_breaks(rooms[cur_room].obj[ty][tx])) return 0;
+    if (tx < 0 || ty < 0 || tx >= ROOM_W || ty >= ROOM_H) return 0;
+    if (rooms[cur_room].obj[ty][tx] == TL_KEG) { fuse_light(tx, ty, 40); return 1; }
+    if (!tile_breaks(rooms[cur_room].obj[ty][tx])) return 0;
     room_set_obj(tx, ty, 0);
     bits_spawn(tx * 16 + 8, ty * 16 + 12, SPLAT_WOOD, 6);
     room_splat(tx * 16 + 8, ty * 16 + 8, SPLAT_WOOD, 1);
     sound_play(SFX_HIT, 4);
     if (RND(100) < 15) item_drop(tx, ty, IK_GOLD, (UBYTE)(1 + RND(3) + hero.depth / 3), 0);
     return 1;
+}
+
+/* a keg goes off: it hurts the hero and monsters alike, companions know to duck */
+static void explode(WORD tx, WORD ty)
+{
+    WORD i, dx, dy, x = tx * 16 + 8, y = ty * 16 + 8;
+    Actor src;
+    room_set_obj(tx, ty, 0);
+    flash_spawn(x, y);
+    gfx_shake(14, 3);
+    sound_play(SFX_DIE, 8);
+    for (i = 0; i < 4; i++) fx_spawn_k(x - 8 + (i & 1 ? 9 : -9), y - 8 + (i & 2 ? 7 : -7), T_SMOKE0, VAR_NORMAL, 18, FX_SMOKE);
+    fx_spawn_k(x - 8, y - 8, T_SPARK0, VAR_WHITE, 8, FX_SPARK);
+    bits_spawn(x, y + 4, SPLAT_BURN, 6);
+    src.x = (x - 8) << 4; src.y = (y - 9) << 4;
+    for (i = 0; i < MAX_ACTORS; i++) {
+        Actor *a = &actors[i];
+        if (!a->alive || (i >= ACT_ALLY0 && i < ACT_MON0)) continue;
+        if (approx_dist(CX(a) - x, CY(a) - y) > 36) continue;
+        if (a->team == TEAM_BAD) a->iframes = 0;
+        actor_damage(a, a->team == TEAM_BAD ? 8 + hero.depth * 3 : 4 + hero.depth / 2, &src);
+    }
+    for (dy = -1; dy <= 1; dy++)
+        for (dx = -1; dx <= 1; dx++) {
+            WORD ax = tx + dx, ay = ty + dy;
+            if (ax < 1 || ay < 1 || ax >= ROOM_W - 1 || ay >= ROOM_H - 1) continue;
+            if (rooms[cur_room].obj[ay][ax] == TL_KEG) fuse_light(ax, ay, 10);
+            else smash(ax, ay);
+            if (!dx || !dy) room_splat(ax * 16 + 8, ay * 16 + 8, SPLAT_BURN, !dx && !dy);
+        }
+}
+
+/* spikes come out under a monster */
+static void spike_hit(WORD tx, WORD ty)
+{
+    WORD i;
+    for (i = ACT_MON0; i < MAX_ACTORS; i++) {
+        Actor *m = &actors[i];
+        if (m->alive && !m->spawn && !flies(m) && CX(m) >> 4 == tx && (CY(m) + 3) >> 4 == ty)
+            actor_damage(m, 3 + hero.depth, 0);
+    }
+}
+
+static void hazards_update(void)
+{
+    const Room *r = &rooms[cur_room];
+    Actor *p = &actors[0];
+    WORD i;
+    for (i = 0; i < MAX_FUSES; i++) {
+        if (!fuses[i].left) continue;
+        if (!(fuses[i].left & 7)) fx_spawn_k(fuses[i].tx * 16 + 1, fuses[i].ty * 16 - 8, T_SPARK0, VAR_NORMAL, 8, FX_SPARK);
+        if (--fuses[i].left == 0) explode(fuses[i].tx, fuses[i].ty);
+    }
+    if (!nspikes) return;
+    /* they rest once the room is won, except around a treasure. Two cells per frame, so that
+     * they rise in a ripple and never cost much */
+    if (++spike_time >= 160) spike_time = 0;
+    for (i = 0; i < 2; i++) {
+        WORD k = spike_next, t = spike_time + spikes[k].late;
+        UBYTE want;
+        if (++spike_next >= nspikes) spike_next = 0;
+        if (t >= 160) t -= 160;
+        want = r->cleared && r->type != RT_TREASURE ? 0 : t < 90 ? 0 : t < 115 ? 1 : 2;
+        if (want == 2 && spikes[k].state == 0) want = 1;             /* always a warning first */
+        if (want == spikes[k].state) continue;
+        spikes[k].state = want;
+        room_floor(spikes[k].tx, spikes[k].ty, (UBYTE)(TL_SPIKES + want));
+        if (want == 2) spike_hit(spikes[k].tx, spikes[k].ty);
+    }
+    if (p->alive && r->floor[(CY(p) + 3) >> 4][CX(p) >> 4] == TL_SPIKES + 2)
+        actor_damage(p, 3 + hero.depth / 2, 0);
 }
 
 static void melee_hit(Actor *a, WORD reach, WORD dmg, WORD facing)
@@ -673,8 +786,48 @@ static BOOL weapon_choice(UWORD in, UWORD pressed)
     return 1;
 }
 
+static void font_drink(WORD tx, WORD ty)
+{
+    WORD i;
+    BOOL hurt = 0;
+    for (i = 0; i <= MAX_ALLIES; i++) if (actors[i].alive && actors[i].hp < actors[i].maxhp) hurt = 1;
+    if (!hurt) {
+        if (!(frame_count & 63)) message("A HEALING FONT - COME BACK WHEN HURT", 90);
+        return;
+    }
+    party_heal_all(0);
+    room_set_obj(tx, ty, TL_FONT + 1);
+    for (i = 0; i <= MAX_ALLIES; i++)
+        if (actors[i].alive) fx_spawn(PX(&actors[i]), PY(&actors[i]) - 10, T_HEAL, VAR_NORMAL, 25);
+    sound_play(SFX_POTION, 8);
+    message("THE FONT HEALS YOUR PARTY", 100);
+    hud_dirty();
+}
+
+/* the hero attacks: at an altar it takes blood and gives strength */
+static void altar_strike(WORD tx, WORD ty)
+{
+    Actor *p = &actors[0];
+    WORD cost = p->maxhp / 3;
+    if (room_locked || tile_at(tx, ty) != TL_ALTAR) return;
+    p->cd = 25;
+    if (p->hp <= cost) { message("YOU HAVE TOO LITTLE BLOOD TO GIVE", 90); return; }
+    p->hp -= cost;
+    p->flash = 10;
+    p->hurt_anim = 5;
+    hero.atkbonus++;
+    fx_number(PX(p), PY(p) - 10, cost);
+    bits_spawn(CX(p), CY(p) + 4, SPLAT_BLOOD, 5);
+    room_set_obj(tx, ty, TL_ALTAR + 1);
+    gfx_shake(10, 2);
+    sound_play(SFX_V_POWERUP, 9);
+    message("THE ALTAR DRINKS. +1 ATTACK!", 120);
+    hud_dirty();
+}
+
 static void player_update(UWORD in, UWORD pressed)
 {
+    static const BYTE frontx[4] = { 0, 12, 0, -12 }, fronty[4] = { -12, 0, 12, 0 };
     Actor *p = &actors[0];
     WORD dx = 0, dy = 0, sp = hero.speed;
     if (in & IN_LEFT) dx = -sp;
@@ -688,13 +841,16 @@ static void player_update(UWORD in, UWORD pressed)
         move_actor(p, dx, dy);
         /* bump into chests */
         {
-            static const BYTE fx[4] = { 0, 12, 0, -12 }, fy[4] = { -12, 0, 12, 0 };
-            WORD tx = (CX(p) + fx[p->facing]) >> 4, ty = (CY(p) + fy[p->facing]) >> 4;
+            WORD tx = (CX(p) + frontx[p->facing]) >> 4, ty = (CY(p) + fronty[p->facing]) >> 4;
             UBYTE t = tile_at(tx, ty);
             if (t == TL_CHEST || t == TL_BIGCHEST || t == TL_MIMIC) open_chest(tx, ty);
+            else if (t == TL_FONT) font_drink(tx, ty);
+            else if (t == TL_ALTAR && !room_locked && !(frame_count & 31)) message("STRIKE IT: A THIRD OF YOUR HP FOR +1 ATK", 60);
         }
     }
 
+    if ((pressed & IN_FIRE) && p->cd == 0)               /* if there is one, no attack follows */
+        altar_strike((CX(p) + frontx[p->facing]) >> 4, (CY(p) + fronty[p->facing]) >> 4);
     if ((in & IN_FIRE) && p->cd == 0) {
         const WeaponDef *w = &weapons[hero.weapon];
         WORD dmg = w->dmg + hero.wplus + hero.atkbonus + hero.level / 2;
@@ -819,7 +975,8 @@ static void ally_update(Actor *a, WORD slot)
         WORD dist = approx_dist(tx - CX(a), ty - CY(a));
         if (dist > 10) move_towards(a, tx, ty, dist > 60 ? speed + 8 : speed);
     }
-    if (a->stuck > 80 || approx_dist(CX(p) - CX(a), CY(p) - CY(a)) > 220) {
+    /* lost, or caught in a closing door: back to the hero */
+    if (a->stuck > 80 || !can_stand(a, a->x, a->y) || approx_dist(CX(p) - CX(a), CY(p) - CY(a)) > 220) {
         a->x = p->x; a->y = p->y; a->stuck = 0;
     }
 }
@@ -924,7 +1081,7 @@ static void projs_update(void)
                 fx_spawn_k(bx - 8, by - 8, T_SPARK0, VAR_NORMAL, 8, FX_SPARK);
                 if (p->tile == T_FIREBALL) room_splat(bx, by, SPLAT_BURN, 0);
             }
-            if (p->team == TEAM_GOOD) smash(cx >> 4, cy >> 4);
+            if (p->team == TEAM_GOOD || tile_at(cx >> 4, cy >> 4) == TL_KEG) smash(cx >> 4, cy >> 4);
             continue;
         }
         for (j = (p->team == TEAM_GOOD ? ACT_MON0 : 0); j < (p->team == TEAM_GOOD ? MAX_ACTORS : ACT_MON0); j++) {
@@ -967,6 +1124,7 @@ void actors_update(UWORD in, UWORD pressed)
         if (actors[i].alive) monster_update(&actors[i]);
     separate();
     projs_update();
+    hazards_update();
     bits_update();
     for (i = 0; i < 2; i++) if (flash[i].life) flash[i].life--;
     for (i = 0; i < MAX_FX; i++)
